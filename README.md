@@ -79,6 +79,10 @@ keyPassword=your-key-password
 
 Optional weather data is fetched from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Open-Meteo's free public API is limited to non-commercial use. If you build or redistribute a commercial version of this app, use a paid Open-Meteo plan or swap in another weather provider.
 
+## Credits
+
+Inspired by the Bullet Journal® method by Ryder Carroll. Journal Launcher is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Bullet Journal® or Lightcage LLC.
+
 ## License
 
 Copyright 2026 SheepiesLab (benng@sheepieslab.com)
