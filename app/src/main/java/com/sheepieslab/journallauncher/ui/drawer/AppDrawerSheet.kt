@@ -111,9 +111,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -137,7 +134,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.sheepieslab.journallauncher.data.prefs.LauncherPreferences
 import com.sheepieslab.journallauncher.domain.model.CellsPerPage
@@ -291,9 +287,6 @@ class AppDrawerSheetState internal constructor(
     private var settleJob: Job? = null
     private var activeSettleTargetExpanded: Boolean? = null
 
-    val isPulledAboveCollapsed: Boolean
-        get() = isInitialized && offsetY.value < collapsedOffsetPx - 0.5f
-
     fun progressFor(currentOffsetPx: Float): Float {
         val span = (collapsedOffsetPx - expandedOffsetPx).coerceAtLeast(1f)
         return ((collapsedOffsetPx - currentOffsetPx) / span).coerceIn(0f, 1f)
@@ -430,82 +423,6 @@ fun rememberAppDrawerSheetState(
     }
     state.lowAnimation = lowAnimation
     return state
-}
-
-@Composable
-fun rememberHomePullUpDrawerNestedScroll(
-    drawerState: AppDrawerSheetState,
-    isExpanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-): NestedScrollConnection {
-    val latestIsExpanded by rememberUpdatedState(isExpanded)
-    val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
-
-    return remember(drawerState) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                return if (
-                    source == NestedScrollSource.UserInput &&
-                    drawerState.isPulledAboveCollapsed &&
-                    available.y != 0f
-                ) {
-                    drawerState.isDragging = true
-                    Offset(0f, drawerState.dragBy(available.y))
-                } else {
-                    Offset.Zero
-                }
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                return if (
-                    source == NestedScrollSource.UserInput &&
-                    available.y < 0f &&
-                    drawerState.isInitialized &&
-                    drawerState.offsetY.value > drawerState.expandedOffsetPx
-                ) {
-                    drawerState.isDragging = true
-                    Offset(0f, drawerState.dragBy(available.y))
-                } else {
-                    Offset.Zero
-                }
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                return if (drawerState.isDragging && drawerState.isPulledAboveCollapsed) {
-                    drawerState.isDragging = false
-                    drawerState.settle(
-                        velocityY = available.y,
-                        wasExpanded = latestIsExpanded,
-                        onExpandedChange = latestOnExpandedChange,
-                    )
-                    Velocity(0f, available.y)
-                } else {
-                    if (drawerState.isDragging) {
-                        drawerState.isDragging = false
-                    }
-                    Velocity.Zero
-                }
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                return if (drawerState.isDragging) {
-                    drawerState.isDragging = false
-                    drawerState.settle(
-                        velocityY = available.y,
-                        wasExpanded = latestIsExpanded,
-                        onExpandedChange = latestOnExpandedChange,
-                    )
-                    Velocity(0f, available.y)
-                } else {
-                    Velocity.Zero
-                }
-            }
-        }
-    }
 }
 
 @Composable

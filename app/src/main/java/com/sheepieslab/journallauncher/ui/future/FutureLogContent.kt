@@ -76,24 +76,19 @@ fun FutureLogContent(
     onOpenMonthInMonthly: (YearMonth) -> Unit,
     onAddEntryToMonth: (YearMonth) -> Unit,
     onPullBucketToMonthly: (FutureMonthBucket) -> Unit,
-    onPullEntryToMonthly: (BulletEntry) -> Unit,
     onExtendHorizon: () -> Unit,
     onToggleComplete: (BulletEntry) -> Unit,
     onToggleChecklistLine: (BulletEntry, Int) -> Unit,
     onEditEntry: (BulletEntry) -> Unit,
     onLaunchApp: (LinkedApp) -> Unit,
-    onLinkApps: (BulletEntry) -> Unit,
-    onTogglePriority: (BulletEntry) -> Unit,
-    onToggleInspiration: (BulletEntry) -> Unit,
     onMigrate: (BulletEntry) -> Unit,
     onSchedule: (BulletEntry) -> Unit,
-    onCancel: (BulletEntry) -> Unit,
-    onDelete: (BulletEntry) -> Unit,
     onRemoveHistoricalPlacement: (BulletEntry) -> Unit,
     onQuickMoveToToday: (BulletEntry) -> Unit,
     onNavigateToPlacement: (String) -> Unit,
     onViewHistory: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMigrateToNextDay: (BulletEntry) -> Unit = {}
 ) {
     val locale = remember { Locale.getDefault() }
     val monthTitleFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMMM yyyy", locale) }
@@ -145,20 +140,15 @@ fun FutureLogContent(
                 onOpenMonth = { onOpenMonthInMonthly(bucket.yearMonth) },
                 onAddToMonth = { onAddEntryToMonth(bucket.yearMonth) },
                 onPullBucket = { onPullBucketToMonthly(bucket) },
-                onPullEntry = onPullEntryToMonthly,
                 onToggleComplete = onToggleComplete,
                 onToggleChecklistLine = onToggleChecklistLine,
                 onEditEntry = onEditEntry,
                 onLaunchApp = onLaunchApp,
-                onLinkApps = onLinkApps,
-                onTogglePriority = onTogglePriority,
-                onToggleInspiration = onToggleInspiration,
                 onMigrate = onMigrate,
                 onSchedule = onSchedule,
-                onCancel = onCancel,
-                onDelete = onDelete,
                 onRemoveHistoricalPlacement = onRemoveHistoricalPlacement,
                 onQuickMoveToToday = onQuickMoveToToday,
+                onMigrateToNextDay = onMigrateToNextDay,
                 onNavigateToPlacement = onNavigateToPlacement,
                 onViewHistory = onViewHistory
             )
@@ -190,22 +180,17 @@ private fun FutureMonthCard(
     onOpenMonth: () -> Unit,
     onAddToMonth: () -> Unit,
     onPullBucket: () -> Unit,
-    onPullEntry: (BulletEntry) -> Unit,
     onToggleComplete: (BulletEntry) -> Unit,
     onToggleChecklistLine: (BulletEntry, Int) -> Unit,
     onEditEntry: (BulletEntry) -> Unit,
     onLaunchApp: (LinkedApp) -> Unit,
-    onLinkApps: (BulletEntry) -> Unit,
-    onTogglePriority: (BulletEntry) -> Unit,
-    onToggleInspiration: (BulletEntry) -> Unit,
     onMigrate: (BulletEntry) -> Unit,
     onSchedule: (BulletEntry) -> Unit,
-    onCancel: (BulletEntry) -> Unit,
-    onDelete: (BulletEntry) -> Unit,
     onRemoveHistoricalPlacement: (BulletEntry) -> Unit,
     onQuickMoveToToday: (BulletEntry) -> Unit,
     onNavigateToPlacement: (String) -> Unit,
-    onViewHistory: (String) -> Unit
+    onViewHistory: (String) -> Unit,
+    onMigrateToNextDay: (BulletEntry) -> Unit = {}
 ) {
     val openCount = bucket.openCount
 
@@ -315,25 +300,19 @@ private fun FutureMonthCard(
                             lineageInfo = lineageByPlacementId[entry.placementId],
                             isHighlighted = entry.placementId == highlightedPlacementId,
                             migrateMenuLabel = "Move to Monthly (>)",
-                            swipeEndLabel = "Monthly",
                             onToggleComplete = { onToggleComplete(entry) },
                             onToggleChecklistLine = { lineIdx -> onToggleChecklistLine(entry, lineIdx) },
                             onEdit = { onEditEntry(entry) },
                             onLaunchApp = onLaunchApp,
-                            onLinkApps = { onLinkApps(entry) },
-                            onTogglePriority = { onTogglePriority(entry) },
-                            onToggleInspiration = { onToggleInspiration(entry) },
                             onMigrate = { onMigrate(entry) },
                             onSchedule = { onSchedule(entry) },
-                            onCancel = { onCancel(entry) },
-                            onDelete = { onDelete(entry) },
                             onRemoveFromThisLog = if (!entry.isActivePlacement) {
                                 { onRemoveHistoricalPlacement(entry) }
                             } else {
                                 null
                             },
-                            onSwipeMigrate = { onPullEntry(entry) },
                             onQuickMoveToToday = { onQuickMoveToToday(entry) },
+                            onMigrateToNextDay = { onMigrateToNextDay(entry) },
                             onNavigateToPlacement = onNavigateToPlacement,
                             onViewHistory = { onViewHistory(entry.placementId) }
                         )

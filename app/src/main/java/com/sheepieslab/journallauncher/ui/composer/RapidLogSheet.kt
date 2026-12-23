@@ -40,9 +40,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -85,7 +88,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -97,12 +102,14 @@ import com.sheepieslab.journallauncher.domain.model.BulletType
 import com.sheepieslab.journallauncher.domain.model.InstalledApp
 import com.sheepieslab.journallauncher.domain.model.LinkedApp
 import com.sheepieslab.journallauncher.domain.model.LogScope
+import com.sheepieslab.journallauncher.domain.model.TaskStatus
 import com.sheepieslab.journallauncher.ui.components.AppIconImage
 import com.sheepieslab.journallauncher.ui.components.formatMinutesOfDay
 import com.sheepieslab.journallauncher.ui.markdown.MarkdownDetailsEditor
 import com.sheepieslab.journallauncher.ui.monthly.MonthYearPickerDialog
 import com.sheepieslab.journallauncher.ui.picker.AppPickerSheet
 import com.sheepieslab.journallauncher.ui.theme.LocalEInkMode
+import com.sheepieslab.journallauncher.ui.theme.WallpaperSurfaceDefaults
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -152,11 +159,15 @@ fun RapidLogSheet(
         isInspiration: Boolean,
         linkedApps: List<LinkedApp>
     ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
-    onRevert: (BulletEntry) -> Unit = {}
+    onRevert: (BulletEntry) -> Unit = {},
+    onToggleComplete: () -> Unit = {},
+    onMigrate: (BulletEntry) -> Unit = {},
+    onSchedule: (BulletEntry) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val locale = remember { Locale.getDefault() }
     val monthFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM yyyy", locale) }
     val dayFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM d, yyyy", locale) }
@@ -267,6 +278,27 @@ fun RapidLogSheet(
         if (draft != lastPersistedDraft && draft.content.isNotEmpty()) {
             persistDraft(draft, latestLinkedApps)
         }
+    }
+
+    fun buildCurrentEntryForAction(): BulletEntry? {
+        val snapshot = initialEntrySnapshot ?: return null
+        val draft = currentDraft?.takeIf { it.content.isNotEmpty() }
+            ?: lastPersistedDraft
+            ?: return snapshot
+        val apps = if (draft == currentDraft) linkedApps else snapshot.linkedApps
+        return snapshot.copy(
+            logScope = draft.scope,
+            logDate = draft.logDate,
+            yearMonth = draft.yearMonth,
+            hasSpecificDay = draft.hasSpecificDay,
+            type = draft.type,
+            content = draft.content,
+            details = draft.details,
+            eventTimeMinutes = draft.eventTimeMinutes,
+            isPriority = draft.isPriority,
+            isInspiration = draft.isInspiration,
+            linkedApps = apps
+        )
     }
 
     fun revertToInitial() {
@@ -387,6 +419,70 @@ fun RapidLogSheet(
                     text = sheetTitle,
                     style = MaterialTheme.typography.titleLarge
                 )
+            }
+
+            if (isEditing && initialEntrySnapshot?.isActivePlacement == true) {
+                val isCompleted = initialEntrySnapshot.status == TaskStatus.COMPLETED
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AssistChip(
+                        onClick = {
+                            haptics.performHapticFeedback(
+                                if (isCompleted) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+                            )
+                            flushPendingAutosave()
+                            onToggleComplete()
+                        },
+                        label = { Text(if (isCompleted) "Reopen" else "Done") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = WallpaperSurfaceDefaults.chipBorder(selected = true)
+                    )
+                    AssistChip(
+                        onClick = {
+                            flushPendingAutosave()
+                            buildCurrentEntryForAction()?.let(onMigrate)
+                        },
+                        label = { Text("Migrate") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        border = WallpaperSurfaceDefaults.chipBorder()
+                            ?: AssistChipDefaults.assistChipBorder(enabled = true)
+                    )
+                    AssistChip(
+                        onClick = {
+                            flushPendingAutosave()
+                            buildCurrentEntryForAction()?.let(onSchedule)
+                        },
+                        label = { Text("Schedule") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        border = WallpaperSurfaceDefaults.chipBorder()
+                            ?: AssistChipDefaults.assistChipBorder(enabled = true)
+                    )
+                }
             }
 
             if (targetScope == LogScope.FUTURE || targetScope == LogScope.MONTHLY) {

@@ -22,13 +22,18 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,48 +41,38 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AddLink
-import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -87,12 +82,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -114,8 +118,9 @@ import com.sheepieslab.journallauncher.ui.theme.LocalEInkMode
 import com.sheepieslab.journallauncher.ui.theme.WallpaperSurfaceDefaults
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BulletEntryRow(
     entry: BulletEntry,
@@ -125,14 +130,8 @@ fun BulletEntryRow(
     onToggleComplete: () -> Unit,
     onEdit: () -> Unit,
     onLaunchApp: (LinkedApp) -> Unit,
-    onLinkApps: () -> Unit,
-    onTogglePriority: () -> Unit,
-    onToggleInspiration: () -> Unit,
     onMigrate: () -> Unit,
     onSchedule: () -> Unit,
-    onCancel: () -> Unit,
-    onDelete: () -> Unit,
-    onSwipeMigrate: () -> Unit,
     modifier: Modifier = Modifier,
     showDateBadge: Boolean = false,
     dateBadgeOverride: String? = null,
@@ -143,16 +142,15 @@ fun BulletEntryRow(
     onNavigateToPlacement: (String) -> Unit = {},
     onViewHistory: (() -> Unit)? = null,
     onQuickMoveToToday: (() -> Unit)? = null,
+    onMigrateToNextDay: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
-    migrateMenuLabel: String = "Migrate (>)",
-    swipeEndLabel: String = "Next day",
-    enableSwipeToDismiss: Boolean = true
+    migrateMenuLabel: String = "Migrate (>)"
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val isEInk = LocalEInkMode.current
     var menuExpanded by remember { mutableStateOf(false) }
-    var showDeleteConfirmation by rememberSaveable(entry.placementId) { mutableStateOf(false) }
     var checklistExpanded by rememberSaveable(entry.placementId) { mutableStateOf(false) }
     val parsedDetails = remember(entry.details) { MarkdownParser.parse(entry.details) }
 
@@ -167,44 +165,186 @@ fun BulletEntryRow(
         onToggleComplete()
     }
 
-    val cardContent: @Composable () -> Unit = {
-        val isDimmed = entry.status == TaskStatus.COMPLETED ||
-            entry.status == TaskStatus.CANCELLED ||
-            entry.status == TaskStatus.MIGRATED ||
-            entry.status == TaskStatus.SCHEDULED
-        val isStrikethrough = entry.status == TaskStatus.COMPLETED ||
-            entry.status == TaskStatus.CANCELLED
+    val canSwipeMigrate = entry.isActivePlacement && onMigrateToNextDay != null
+    val latestOnMigrateToNextDay by rememberUpdatedState(onMigrateToNextDay)
+    val thresholdPx = with(density) { DOT_SWIPE_MIGRATE_THRESHOLD_DP.dp.toPx() }
+    val maxOffsetPx = with(density) { DOT_SWIPE_MIGRATE_MAX_OFFSET_DP.dp.toPx() }
+    var isDraggingFromDot by remember(entry.placementId) { mutableStateOf(false) }
+    var dragOffsetPx by remember(entry.placementId) { mutableFloatStateOf(0f) }
+    var snapNextReset by remember(entry.placementId) { mutableStateOf(false) }
+    val visualOffsetPx by animateFloatAsState(
+        targetValue = dragOffsetPx,
+        animationSpec = if (isEInk || isDraggingFromDot || snapNextReset) {
+            snap()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow)
+        },
+        finishedListener = { snapNextReset = false },
+        label = "dotSwipeMigrateOffset"
+    )
+    val reachedThreshold = isDraggingFromDot && shouldTriggerDotMigrateOnRelease(dragOffsetPx, thresholdPx)
+    val dotInteractionSource = remember(entry.placementId) { MutableInteractionSource() }
 
-        val borderStroke = WallpaperSurfaceDefaults.cardBorder(highlighted = isHighlighted)
+    val dotSwipeModifier = if (canSwipeMigrate) {
+        Modifier.pointerInput(entry.placementId, thresholdPx, maxOffsetPx) {
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var lockedRightDrag = false
+                var crossedThreshold = false
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (lockedRightDrag && !change.isConsumed) {
+                                change.consume()
+                                val releaseOffset = resolveDotSwipeOffset(
+                                    totalDxPx = change.position.x - down.position.x,
+                                    touchSlopPx = touchSlop,
+                                    maxOffsetPx = maxOffsetPx
+                                )
+                                if (shouldTriggerDotMigrateOnRelease(releaseOffset, thresholdPx)) {
+                                    snapNextReset = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                                    latestOnMigrateToNextDay?.invoke()
+                                }
+                            }
+                            break
+                        }
 
-        Card(
-            onClick = onEdit,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            border = borderStroke,
-            elevation = WallpaperSurfaceDefaults.cardElevation(),
-            colors = CardDefaults.cardColors(
-                containerColor = WallpaperSurfaceDefaults.entryCardColor(),
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
-        ) {
+                        val totalDx = change.position.x - down.position.x
+                        val totalDy = change.position.y - down.position.y
+                        if (!lockedRightDrag) {
+                            if (change.isConsumed) break
+                            if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                if (totalDx > touchSlop && abs(totalDx) > abs(totalDy)) {
+                                    lockedRightDrag = true
+                                    isDraggingFromDot = true
+                                    snapNextReset = false
+                                    change.consume()
+                                    val nextOffset = resolveDotSwipeOffset(totalDx, touchSlop, maxOffsetPx)
+                                    dragOffsetPx = nextOffset
+                                    val nowCrossed = shouldTriggerDotMigrateOnRelease(nextOffset, thresholdPx)
+                                    if (nowCrossed) {
+                                        crossedThreshold = true
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                } else {
+                                    // Leave leftward swipes and vertical drags unconsumed for pager/list scrolling.
+                                    break
+                                }
+                            }
+                        } else {
+                            change.consume()
+                            val nextOffset = resolveDotSwipeOffset(totalDx, touchSlop, maxOffsetPx)
+                            dragOffsetPx = nextOffset
+                            val nowCrossed = shouldTriggerDotMigrateOnRelease(nextOffset, thresholdPx)
+                            if (nowCrossed && !crossedThreshold) {
+                                crossedThreshold = true
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (!nowCrossed) {
+                                crossedThreshold = false
+                            }
+                        }
+                    }
+                } finally {
+                    isDraggingFromDot = false
+                    dragOffsetPx = 0f
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val isDimmed = entry.status == TaskStatus.COMPLETED ||
+        entry.status == TaskStatus.CANCELLED ||
+        entry.status == TaskStatus.MIGRATED ||
+        entry.status == TaskStatus.SCHEDULED
+    val isStrikethrough = entry.status == TaskStatus.COMPLETED ||
+        entry.status == TaskStatus.CANCELLED
+
+    val borderStroke = WallpaperSurfaceDefaults.cardBorder(highlighted = isHighlighted)
+
+    Card(
+        onClick = onEdit,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = borderStroke,
+        elevation = WallpaperSurfaceDefaults.cardElevation(),
+        colors = CardDefaults.cardColors(
+            containerColor = WallpaperSurfaceDefaults.entryCardColor(),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (visualOffsetPx > 0.5f) {
+                val revealContainerColor = when {
+                    reachedThreshold -> MaterialTheme.colorScheme.tertiaryContainer
+                    isEInk -> MaterialTheme.colorScheme.surface
+                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                }
+                val revealContentColor = if (reachedThreshold) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            clipRect(
+                                left = 0f,
+                                top = 0f,
+                                right = visualOffsetPx,
+                                bottom = size.height
+                            ) {
+                                drawRect(color = revealContainerColor)
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            tint = revealContentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Next day",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = revealContentColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { translationX = visualOffsetPx }
                     .padding(start = 2.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                BulletGlyphButton(
-                    type = entry.type,
-                    status = entry.status,
-                    onClick = {
-                        if (entry.type == BulletType.TASK && entry.isActivePlacement) {
-                            toggleCompleteWithHaptic()
-                        } else {
-                            onEdit()
-                        }
-                    }
-                )
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BulletGlyph(
+                        type = if (reachedThreshold) BulletType.TASK else entry.type,
+                        status = if (reachedThreshold) TaskStatus.MIGRATED else entry.status,
+                        size = 20.dp
+                    )
+                }
 
                 Column(
                     modifier = Modifier
@@ -419,32 +559,19 @@ fun BulletEntryRow(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Link apps") },
-                            leadingIcon = { Icon(Icons.Rounded.AddLink, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onLinkApps()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (entry.isPriority) "Remove priority (*)" else "Mark priority (*)") },
-                            leadingIcon = { Icon(Icons.Rounded.Star, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onTogglePriority()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (entry.isInspiration) "Remove inspiration (!)" else "Mark inspiration (!)") },
-                            leadingIcon = { Icon(Icons.Rounded.Lightbulb, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleInspiration()
-                            }
-                        )
-                        HorizontalDivider()
+                        val showHistory = onViewHistory != null && (lineageInfo?.chain?.size ?: 0) >= 2
+                        val hasTopSection = entry.isActivePlacement || showHistory
                         if (entry.isActivePlacement) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (entry.status == TaskStatus.COMPLETED) "Reopen" else "Done")
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    toggleCompleteWithHaptic()
+                                }
+                            )
                             if (onQuickMoveToToday != null) {
                                 DropdownMenuItem(
                                     text = { Text("Move to Today (>)") },
@@ -474,7 +601,7 @@ fun BulletEntryRow(
                                 }
                             )
                         }
-                        if (onViewHistory != null && (lineageInfo?.chain?.size ?: 0) >= 2) {
+                        if (showHistory) {
                             DropdownMenuItem(
                                 text = { Text("View history") },
                                 leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
@@ -484,19 +611,9 @@ fun BulletEntryRow(
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    if (entry.canonicalStatus == TaskStatus.CANCELLED) "Restore entry" else "Cancel entry"
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.Cancel, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                onCancel()
-                            }
-                        )
-                        HorizontalDivider()
+                        if (hasTopSection) {
+                            HorizontalDivider()
+                        }
                         DropdownMenuItem(
                             text = { Text("Edit") },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
@@ -526,229 +643,44 @@ fun BulletEntryRow(
                                     onRemoveFromThisLog()
                                 }
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "Delete entry everywhere",
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showDeleteConfirmation = true
-                                }
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "Delete",
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showDeleteConfirmation = true
-                                }
-                            )
                         }
                     }
                 }
             }
-        }
-    }
 
-    if (showDeleteConfirmation) {
-        val isDeleteEverywhere = !entry.isActivePlacement && onRemoveFromThisLog != null
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = {
-                Text(if (isDeleteEverywhere) "Delete entry everywhere?" else "Delete entry?")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = entry.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isDeleteEverywhere) {
-                            "This will permanently delete this entry and its migration history from all logs."
-                        } else {
-                            "This entry will be permanently deleted."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirmation = false
-                        onDelete()
-                    }
-                ) {
-                    Text(
-                        text = "Delete",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (!enableSwipeToDismiss) {
-        Box(modifier = modifier.fillMaxWidth()) {
-            cardContent()
-        }
-        return
-    }
-
-    val canSwipeEndToStart = entry.isActionableOpenTask
-    val dismissState = rememberSwipeToDismissBoxState()
-    val latestEntry by rememberUpdatedState(entry)
-    val latestOnToggleComplete by rememberUpdatedState(toggleCompleteWithHaptic)
-    val latestOnEdit by rememberUpdatedState(onEdit)
-    val latestOnSwipeMigrate by rememberUpdatedState(onSwipeMigrate)
-    val latestHaptics by rememberUpdatedState(haptics)
-
-    LaunchedEffect(dismissState.targetValue) {
-        if (dismissState.targetValue != SwipeToDismissBoxValue.Settled) {
-            latestHaptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-        }
-    }
-
-    LaunchedEffect(dismissState.settledValue) {
-        when (dismissState.settledValue) {
-            SwipeToDismissBoxValue.StartToEnd -> {
-                if (latestEntry.type == BulletType.TASK && latestEntry.isActivePlacement) {
-                    latestOnToggleComplete()
-                } else {
-                    latestOnEdit()
-                }
-                dismissState.reset()
-            }
-            SwipeToDismissBoxValue.EndToStart -> {
-                if (latestEntry.isActionableOpenTask) {
-                    latestHaptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    latestOnSwipeMigrate()
-                }
-                dismissState.reset()
-            }
-            SwipeToDismissBoxValue.Settled -> Unit
-        }
-    }
-
-    SwipeToDismissBox(
-        state = dismissState,
-        modifier = modifier.fillMaxWidth(),
-        enableDismissFromEndToStart = canSwipeEndToStart,
-        backgroundContent = {
-            val direction = dismissState.dismissDirection
-            val targetBgColor = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
-                SwipeToDismissBoxValue.EndToStart -> if (entry.isActionableOpenTask) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                    Color.Transparent
-                }
-                SwipeToDismissBoxValue.Settled -> Color.Transparent
-            }
-            val bgColor = if (isEInk) {
-                targetBgColor
-            } else {
-                animateColorAsState(targetValue = targetBgColor, label = "swipeBg").value
-            }
+            // Keep the dot gesture target stationary outside the translated Row so pointer deltas stay stable.
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bgColor)
-                    .then(
-                        if (isEInk && direction != SwipeToDismissBoxValue.Settled) {
-                            Modifier.border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(horizontal = 20.dp),
-                contentAlignment = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                    else -> Alignment.CenterEnd
-                }
-            ) {
-                when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> {
-                        val isActiveTask = entry.type == BulletType.TASK && entry.isActivePlacement
-                        val startLabel = when {
-                            isActiveTask && entry.status == TaskStatus.COMPLETED -> "Reopen"
-                            isActiveTask -> "Done"
-                            else -> "Edit"
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isActiveTask) Icons.Rounded.Check else Icons.Rounded.Edit,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = startLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                    .align(Alignment.TopStart)
+                    .padding(start = 2.dp, top = 6.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .semantics {
+                        contentDescription = bulletGlyphContentDescription(entry.type, entry.status)
+                        if (canSwipeMigrate) {
+                            customActions = listOf(
+                                CustomAccessibilityAction("Migrate to next day") {
+                                    latestOnMigrateToNextDay?.invoke()
+                                    true
+                                }
                             )
                         }
                     }
-                    SwipeToDismissBoxValue.EndToStart -> {
-                        if (entry.isActionableOpenTask) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = swipeEndLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
+                    .clickable(
+                        interactionSource = dotInteractionSource,
+                        indication = ripple(bounded = false, radius = 24.dp),
+                        role = Role.Button,
+                        onClick = {
+                            if (entry.isActivePlacement) {
+                                toggleCompleteWithHaptic()
+                            } else {
+                                onEdit()
                             }
                         }
-                    }
-                    SwipeToDismissBoxValue.Settled -> Unit
-                }
-            }
+                    )
+                    .then(dotSwipeModifier)
+            )
         }
-    ) {
-        cardContent()
     }
 }
 
@@ -798,3 +730,17 @@ private fun shareEntryAsMarkdown(context: Context, entry: BulletEntry) {
     }
     runCatching { context.startActivity(chooser) }
 }
+
+internal const val DOT_SWIPE_MIGRATE_THRESHOLD_DP = 68f
+internal const val DOT_SWIPE_MIGRATE_MAX_OFFSET_DP = 124f
+
+internal fun resolveDotSwipeOffset(
+    totalDxPx: Float,
+    touchSlopPx: Float,
+    maxOffsetPx: Float
+): Float = (totalDxPx - touchSlopPx).coerceIn(0f, maxOffsetPx)
+
+internal fun shouldTriggerDotMigrateOnRelease(
+    dragOffsetPx: Float,
+    thresholdPx: Float
+): Boolean = dragOffsetPx >= thresholdPx

@@ -118,18 +118,14 @@ fun MonthlyLogContent(
     onToggleChecklistLine: (BulletEntry, Int) -> Unit,
     onEditEntry: (BulletEntry) -> Unit,
     onLaunchApp: (LinkedApp) -> Unit,
-    onLinkApps: (BulletEntry) -> Unit,
-    onTogglePriority: (BulletEntry) -> Unit,
-    onToggleInspiration: (BulletEntry) -> Unit,
     onMigrate: (BulletEntry) -> Unit,
     onSchedule: (BulletEntry) -> Unit,
-    onCancel: (BulletEntry) -> Unit,
-    onDelete: (BulletEntry) -> Unit,
     onRemoveHistoricalPlacement: (BulletEntry) -> Unit,
     onQuickMoveToToday: (BulletEntry) -> Unit,
     onNavigateToPlacement: (String) -> Unit,
     onViewHistory: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMigrateToNextDay: (BulletEntry) -> Unit = {}
 ) {
     val locale = remember { Locale.getDefault() }
     val monthName = remember(selectedMonth, locale) {
@@ -449,21 +445,15 @@ fun MonthlyLogContent(
                                 onToggleChecklistLine = { lineIdx -> onToggleChecklistLine(entry, lineIdx) },
                                 onEdit = { onEditEntry(entry) },
                                 onLaunchApp = onLaunchApp,
-                                onLinkApps = { onLinkApps(entry) },
-                                onTogglePriority = { onTogglePriority(entry) },
-                                onToggleInspiration = { onToggleInspiration(entry) },
                                 onMigrate = { onMigrate(entry) },
                                 onSchedule = { onSchedule(entry) },
-                                onCancel = { onCancel(entry) },
-                                onDelete = { onDelete(entry) },
                                 onRemoveFromThisLog = if (!entry.isActivePlacement) {
                                     { onRemoveHistoricalPlacement(entry) }
                                 } else {
                                     null
                                 },
-                                onSwipeMigrate = { onQuickMoveToToday(entry) },
                                 onQuickMoveToToday = { onQuickMoveToToday(entry) },
-                                swipeEndLabel = "Today",
+                                onMigrateToNextDay = { onMigrateToNextDay(entry) },
                                 onNavigateToPlacement = onNavigateToPlacement,
                                 onViewHistory = { onViewHistory(entry.placementId) }
                             )

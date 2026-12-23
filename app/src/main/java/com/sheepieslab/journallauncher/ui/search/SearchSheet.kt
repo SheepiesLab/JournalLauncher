@@ -76,17 +76,12 @@ fun SearchSheet(
     onToggleComplete: (BulletEntry) -> Unit,
     onToggleChecklistLine: (BulletEntry, Int) -> Unit,
     onLaunchApp: (LinkedApp) -> Unit,
-    onLinkApps: (BulletEntry) -> Unit,
-    onTogglePriority: (BulletEntry) -> Unit,
-    onToggleInspiration: (BulletEntry) -> Unit,
     onMigrate: (BulletEntry) -> Unit,
     onSchedule: (BulletEntry) -> Unit,
-    onCancel: (BulletEntry) -> Unit,
-    onDelete: (BulletEntry) -> Unit,
-    onSwipeMigrateToNextDay: (BulletEntry) -> Unit,
     onNavigateToPlacement: (String) -> Unit,
     onViewHistory: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onMigrateToNextDay: (BulletEntry) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
@@ -215,14 +210,9 @@ fun SearchSheet(
                                 onToggleChecklistLine = { lineIdx -> onToggleChecklistLine(entry, lineIdx) },
                                 onEdit = { onSelectEntry(entry) },
                                 onLaunchApp = onLaunchApp,
-                                onLinkApps = { onLinkApps(entry) },
-                                onTogglePriority = { onTogglePriority(entry) },
-                                onToggleInspiration = { onToggleInspiration(entry) },
                                 onMigrate = { onMigrate(entry) },
                                 onSchedule = { onSchedule(entry) },
-                                onCancel = { onCancel(entry) },
-                                onDelete = { onDelete(entry) },
-                                onSwipeMigrate = { onSwipeMigrateToNextDay(entry) },
+                                onMigrateToNextDay = { onMigrateToNextDay(entry) },
                                 onNavigateToPlacement = onNavigateToPlacement,
                                 onViewHistory = { onViewHistory(entry.placementId) }
                             )

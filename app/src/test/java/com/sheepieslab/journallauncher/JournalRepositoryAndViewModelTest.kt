@@ -40,6 +40,8 @@ import com.sheepieslab.journallauncher.domain.model.MoveMode
 import com.sheepieslab.journallauncher.domain.model.MovePlacementResult
 import com.sheepieslab.journallauncher.domain.model.PlacementLineageRecord
 import com.sheepieslab.journallauncher.domain.model.TaskStatus
+import com.sheepieslab.journallauncher.ui.components.resolveDotSwipeOffset
+import com.sheepieslab.journallauncher.ui.components.shouldTriggerDotMigrateOnRelease
 import com.sheepieslab.journallauncher.ui.home.ComposerState
 import com.sheepieslab.journallauncher.ui.home.EntryFilter
 import com.sheepieslab.journallauncher.ui.home.HomeUiEvent
@@ -949,6 +951,114 @@ class JournalRepositoryAndViewModelTest {
         assertTrue(reverted.isPriority)
         assertFalse(reverted.isInspiration)
         assertEquals(listOf(slack), reverted.linkedApps)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun editShortcutsFlushAutosaveBeforeToggleCompleteAndMove() = runTest {
+        val repo = FakeJournalStore()
+        val settings = FakeSettingsGateway()
+        val vm = HomeViewModel(repo, repo, settings, FakeAppsGateway(), initialToday = initialToday)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        val first = repo.addEntry(
+            logDate = initialToday,
+            type = BulletType.TASK,
+            content = "Original task",
+            details = "Initial notes"
+        )
+        val second = repo.addEntry(
+            logDate = initialToday,
+            type = BulletType.TASK,
+            content = "Move me"
+        )
+        advanceUntilIdle()
+
+        // Done shortcut: autosave flush immediately followed by toggleComplete preserves both.
+        vm.autosaveEditingEntry(
+            originalEntry = first,
+            targetScope = LogScope.DAILY,
+            targetDate = initialToday,
+            targetYearMonth = YearMonth.from(initialToday),
+            hasSpecificDay = true,
+            type = BulletType.TASK,
+            content = "Updated task before done",
+            details = "Final notes",
+            eventTimeMinutes = null,
+            isPriority = false,
+            isInspiration = false,
+            linkedApps = emptyList()
+        )
+        vm.toggleComplete(first)
+        advanceUntilIdle()
+
+        val savedFirst = repo.getEntryById(first.id)!!
+        assertEquals("Updated task before done", savedFirst.content)
+        assertEquals("Final notes", savedFirst.details)
+        assertEquals(TaskStatus.COMPLETED, savedFirst.status)
+
+        // Migrate shortcut: autosave flush immediately followed by confirmMove preserves both.
+        val tomorrow = initialToday.plusDays(1)
+        vm.autosaveEditingEntry(
+            originalEntry = second,
+            targetScope = LogScope.DAILY,
+            targetDate = initialToday,
+            targetYearMonth = YearMonth.from(initialToday),
+            hasSpecificDay = true,
+            type = BulletType.TASK,
+            content = "Updated task before migrate",
+            details = null,
+            eventTimeMinutes = null,
+            isPriority = false,
+            isInspiration = false,
+            linkedApps = emptyList()
+        )
+        vm.confirmMove(second, MoveDestination.Daily(tomorrow), MoveMode.MIGRATE)
+        advanceUntilIdle()
+
+        val savedSecond = repo.getEntryById(second.id)!!
+        assertEquals("Updated task before migrate", savedSecond.content)
+        assertEquals(tomorrow, savedSecond.logDate)
+        val secondPlacements = repo.placementsFor(second.id)
+        assertEquals(2, secondPlacements.size)
+        assertEquals(TaskStatus.MIGRATED, secondPlacements.first().placementStatus)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun dotSwipeOffsetAndReleaseThresholdLogicAndNonTaskToggleComplete() = runTest {
+        assertEquals(0f, resolveDotSwipeOffset(totalDxPx = -20f, touchSlopPx = 12f, maxOffsetPx = 200f))
+        assertEquals(0f, resolveDotSwipeOffset(totalDxPx = 12f, touchSlopPx = 12f, maxOffsetPx = 200f))
+        assertEquals(88f, resolveDotSwipeOffset(totalDxPx = 100f, touchSlopPx = 12f, maxOffsetPx = 200f))
+        assertEquals(200f, resolveDotSwipeOffset(totalDxPx = 400f, touchSlopPx = 12f, maxOffsetPx = 200f))
+
+        assertFalse(shouldTriggerDotMigrateOnRelease(dragOffsetPx = 119f, thresholdPx = 120f))
+        assertTrue(shouldTriggerDotMigrateOnRelease(dragOffsetPx = 120f, thresholdPx = 120f))
+        assertTrue(shouldTriggerDotMigrateOnRelease(dragOffsetPx = 180f, thresholdPx = 120f))
+
+        val repo = FakeJournalStore()
+        val vm = HomeViewModel(repo, repo, FakeSettingsGateway(), FakeAppsGateway(), initialToday = initialToday)
+        val collector = backgroundScope.launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        val event = repo.addEntry(initialToday, BulletType.EVENT, "Standup")
+        val note = repo.addEntry(initialToday, BulletType.NOTE, "Design thought")
+        advanceUntilIdle()
+
+        vm.toggleComplete(event)
+        vm.toggleComplete(note)
+        advanceUntilIdle()
+        assertEquals(TaskStatus.COMPLETED, repo.getEntryById(event.id)!!.status)
+        assertEquals(TaskStatus.COMPLETED, repo.getEntryById(note.id)!!.status)
+
+        vm.toggleComplete(event)
+        vm.toggleComplete(note)
+        advanceUntilIdle()
+        assertEquals(TaskStatus.OPEN, repo.getEntryById(event.id)!!.status)
+        assertEquals(TaskStatus.OPEN, repo.getEntryById(note.id)!!.status)
 
         collector.cancel()
     }

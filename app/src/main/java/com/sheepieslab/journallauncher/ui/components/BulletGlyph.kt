@@ -36,6 +36,33 @@ import com.sheepieslab.journallauncher.domain.model.BulletType
 import com.sheepieslab.journallauncher.domain.model.TaskStatus
 import com.sheepieslab.journallauncher.ui.theme.LocalEInkMode
 
+internal fun bulletGlyphContentDescription(
+    type: BulletType,
+    status: TaskStatus
+): String = when (type) {
+    BulletType.TASK -> when (status) {
+        TaskStatus.OPEN -> "Open task"
+        TaskStatus.COMPLETED -> "Completed task"
+        TaskStatus.MIGRATED -> "Migrated task"
+        TaskStatus.SCHEDULED -> "Scheduled task"
+        TaskStatus.CANCELLED -> "Cancelled task"
+    }
+    BulletType.EVENT -> when (status) {
+        TaskStatus.COMPLETED -> "Completed event"
+        TaskStatus.MIGRATED -> "Migrated event"
+        TaskStatus.SCHEDULED -> "Scheduled event"
+        TaskStatus.CANCELLED -> "Cancelled event"
+        TaskStatus.OPEN -> "Event"
+    }
+    BulletType.NOTE -> when (status) {
+        TaskStatus.COMPLETED -> "Completed note"
+        TaskStatus.MIGRATED -> "Migrated note"
+        TaskStatus.SCHEDULED -> "Scheduled note"
+        TaskStatus.CANCELLED -> "Cancelled note"
+        TaskStatus.OPEN -> "Note"
+    }
+}
+
 @Composable
 fun BulletGlyphButton(
     type: BulletType,
@@ -44,17 +71,7 @@ fun BulletGlyphButton(
     modifier: Modifier = Modifier,
     glyphSize: Dp = 20.dp
 ) {
-    val description = when (type) {
-        BulletType.TASK -> when (status) {
-            TaskStatus.OPEN -> "Open task"
-            TaskStatus.COMPLETED -> "Completed task"
-            TaskStatus.MIGRATED -> "Migrated task"
-            TaskStatus.SCHEDULED -> "Scheduled task"
-            TaskStatus.CANCELLED -> "Cancelled task"
-        }
-        BulletType.EVENT -> "Event"
-        BulletType.NOTE -> "Note"
-    }
+    val description = bulletGlyphContentDescription(type, status)
 
     IconButton(
         onClick = onClick,

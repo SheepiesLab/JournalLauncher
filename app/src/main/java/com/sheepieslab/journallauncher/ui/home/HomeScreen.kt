@@ -144,7 +144,6 @@ import com.sheepieslab.journallauncher.ui.composer.RapidLogSheet
 import com.sheepieslab.journallauncher.ui.drawer.APP_DRAWER_PEEK_HEIGHT
 import com.sheepieslab.journallauncher.ui.drawer.PersistentAppDrawerSheet
 import com.sheepieslab.journallauncher.ui.drawer.rememberAppDrawerSheetState
-import com.sheepieslab.journallauncher.ui.drawer.rememberHomePullUpDrawerNestedScroll
 import com.sheepieslab.journallauncher.ui.future.FutureLogContent
 import com.sheepieslab.journallauncher.ui.monthly.MonthYearPickerDialog
 import com.sheepieslab.journallauncher.ui.monthly.MonthlyLogContent
@@ -288,21 +287,14 @@ fun HomeRoute(
         onRevertEntry = viewModel::revertEditingEntry,
         onToggleComplete = viewModel::toggleComplete,
         onToggleChecklistLine = viewModel::toggleDetailsChecklistItem,
-        onTogglePriority = viewModel::togglePriority,
-        onToggleInspiration = viewModel::toggleInspiration,
         onCancelEntry = viewModel::cancelOrRestoreEntry,
-        onDeleteEntry = viewModel::deleteEntry,
         onRemoveHistoricalPlacement = viewModel::removeHistoricalPlacement,
         onRequestMigrate = { entry -> viewModel.requestMove(entry, MoveMode.MIGRATE) },
         onRequestSchedule = { entry -> viewModel.requestMove(entry, MoveMode.SCHEDULE) },
         onDismissMove = viewModel::dismissMove,
         onConfirmMove = viewModel::confirmMove,
-        onSwipeMigrateToNextDay = viewModel::migrateEntryToNextDay,
         onQuickMoveToToday = { entry ->
             viewModel.migrateEntry(entry, state.today)
-        },
-        onPullFutureEntryToMonthly = { entry ->
-            viewModel.pullFutureEntryToMonthly(entry)
         },
         onPullBucketFutureToMonthly = viewModel::pullBucketFutureToMonthly,
         onOpenIncomingFutureSheet = { viewModel.setIncomingFutureSheetVisible(true) },
@@ -317,7 +309,6 @@ fun HomeRoute(
             viewModel.confirmMove(entry, MoveDestination.MonthlyTask(YearMonth.from(state.today)), MoveMode.MIGRATE)
         },
         onMigrateAllMonthlyCarryOver = viewModel::migrateAllCarryOverMonthlyToCurrentMonth,
-        onRequestLinkApps = viewModel::requestLinkApps,
         onDismissLinkApps = viewModel::dismissLinkApps,
         onConfirmLinkApps = viewModel::updateEntryLinkedApps,
         onOpenCarryOverSheet = { viewModel.setCarryOverSheetVisible(true) },
@@ -325,6 +316,7 @@ fun HomeRoute(
         onMigrateCarryOverToToday = { entry ->
             viewModel.migrateEntry(entry, state.today)
         },
+        onMigrateEntryToNextDay = viewModel::migrateEntryToNextDay,
         onMigrateAllCarryOverToToday = viewModel::migrateAllCarryOverToToday,
         onNavigateToPlacement = viewModel::navigateToPlacement,
         onViewHistory = viewModel::openEntryHistory,
@@ -444,18 +436,13 @@ fun HomeScreen(
     onRevertEntry: (BulletEntry) -> Unit,
     onToggleComplete: (BulletEntry) -> Unit,
     onToggleChecklistLine: (BulletEntry, Int) -> Unit,
-    onTogglePriority: (BulletEntry) -> Unit,
-    onToggleInspiration: (BulletEntry) -> Unit,
     onCancelEntry: (BulletEntry) -> Unit,
-    onDeleteEntry: (BulletEntry) -> Unit,
     onRemoveHistoricalPlacement: (BulletEntry) -> Unit,
     onRequestMigrate: (BulletEntry) -> Unit,
     onRequestSchedule: (BulletEntry) -> Unit,
     onDismissMove: () -> Unit,
     onConfirmMove: (BulletEntry, MoveDestination, MoveMode) -> Unit,
-    onSwipeMigrateToNextDay: (BulletEntry) -> Unit,
     onQuickMoveToToday: (BulletEntry) -> Unit,
-    onPullFutureEntryToMonthly: (BulletEntry) -> Unit,
     onPullBucketFutureToMonthly: (FutureMonthBucket) -> Unit,
     onOpenIncomingFutureSheet: () -> Unit,
     onDismissIncomingFutureSheet: () -> Unit,
@@ -465,7 +452,6 @@ fun HomeScreen(
     onDismissMonthlyCarryOverSheet: () -> Unit,
     onMigrateMonthlyCarryOverOne: (BulletEntry) -> Unit,
     onMigrateAllMonthlyCarryOver: () -> Unit,
-    onRequestLinkApps: (BulletEntry) -> Unit,
     onDismissLinkApps: () -> Unit,
     onConfirmLinkApps: (BulletEntry, List<LinkedApp>) -> Unit,
     onOpenCarryOverSheet: () -> Unit,
@@ -501,7 +487,8 @@ fun HomeScreen(
     onExportMarkdown: () -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMigrateEntryToNextDay: (BulletEntry) -> Unit = {}
 ) {
     val locale = remember { Locale.getDefault() }
     val dateSubtitleFormatter = remember(locale) {
@@ -548,11 +535,6 @@ fun HomeScreen(
     val drawerState = rememberAppDrawerSheetState(
         initialExpanded = state.showAppDrawer,
         lowAnimation = isEInk
-    )
-    val pullUpDrawerNestedScroll = rememberHomePullUpDrawerNestedScroll(
-        drawerState = drawerState,
-        isExpanded = state.showAppDrawer,
-        onExpandedChange = onAppDrawerExpandedChange
     )
 
     Box(
@@ -728,9 +710,7 @@ fun HomeScreen(
             )
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(pullUpDrawerNestedScroll)
+                modifier = Modifier.fillMaxSize()
             ) {
                 when (state.activeScope) {
                 JournalViewScope.DAILY -> {
@@ -1001,19 +981,14 @@ fun HomeScreen(
                                         onToggleChecklistLine = { lineIdx -> onToggleChecklistLine(entry, lineIdx) },
                                         onEdit = { onEditEntry(entry) },
                                         onLaunchApp = onLaunchLinkedApp,
-                                        onLinkApps = { onRequestLinkApps(entry) },
-                                        onTogglePriority = { onTogglePriority(entry) },
-                                        onToggleInspiration = { onToggleInspiration(entry) },
                                         onMigrate = { onRequestMigrate(entry) },
                                         onSchedule = { onRequestSchedule(entry) },
-                                        onCancel = { onCancelEntry(entry) },
-                                        onDelete = { onDeleteEntry(entry) },
+                                        onMigrateToNextDay = { onMigrateEntryToNextDay(entry) },
                                         onRemoveFromThisLog = if (!entry.isActivePlacement) {
                                             { onRemoveHistoricalPlacement(entry) }
                                         } else {
                                             null
                                         },
-                                        onSwipeMigrate = { onSwipeMigrateToNextDay(entry) },
                                         onNavigateToPlacement = onNavigateToPlacement,
                                         onViewHistory = { onViewHistory(entry.placementId) }
                                     )
@@ -1051,15 +1026,11 @@ fun HomeScreen(
                         onToggleChecklistLine = onToggleChecklistLine,
                         onEditEntry = onEditEntry,
                         onLaunchApp = onLaunchLinkedApp,
-                        onLinkApps = onRequestLinkApps,
-                        onTogglePriority = onTogglePriority,
-                        onToggleInspiration = onToggleInspiration,
                         onMigrate = onRequestMigrate,
                         onSchedule = onRequestSchedule,
-                        onCancel = onCancelEntry,
-                        onDelete = onDeleteEntry,
                         onRemoveHistoricalPlacement = onRemoveHistoricalPlacement,
                         onQuickMoveToToday = onQuickMoveToToday,
+                        onMigrateToNextDay = onMigrateEntryToNextDay,
                         onNavigateToPlacement = onNavigateToPlacement,
                         onViewHistory = onViewHistory,
                         modifier = Modifier.consumeWindowInsets(innerPadding)
@@ -1078,21 +1049,16 @@ fun HomeScreen(
                         onOpenMonthInMonthly = onSelectMonth,
                         onAddEntryToMonth = onOpenComposerForFutureMonth,
                         onPullBucketToMonthly = onPullBucketFutureToMonthly,
-                        onPullEntryToMonthly = onPullFutureEntryToMonthly,
                         onExtendHorizon = onExtendFutureHorizon,
                         onToggleComplete = onToggleComplete,
                         onToggleChecklistLine = onToggleChecklistLine,
                         onEditEntry = onEditEntry,
                         onLaunchApp = onLaunchLinkedApp,
-                        onLinkApps = onRequestLinkApps,
-                        onTogglePriority = onTogglePriority,
-                        onToggleInspiration = onToggleInspiration,
                         onMigrate = onRequestMigrate,
                         onSchedule = onRequestSchedule,
-                        onCancel = onCancelEntry,
-                        onDelete = onDeleteEntry,
                         onRemoveHistoricalPlacement = onRemoveHistoricalPlacement,
                         onQuickMoveToToday = onQuickMoveToToday,
+                        onMigrateToNextDay = onMigrateEntryToNextDay,
                         onNavigateToPlacement = onNavigateToPlacement,
                         onViewHistory = onViewHistory,
                         modifier = Modifier.consumeWindowInsets(innerPadding)
@@ -1162,6 +1128,18 @@ fun HomeScreen(
                     onAutosaveEntry(composer.entry, scope, date, ym, hasDay, type, content, details, time, priority, inspiration, apps)
                 },
                 onRevert = onRevertEntry,
+                onToggleComplete = {
+                    onToggleComplete(composer.entry)
+                    onCloseComposer()
+                },
+                onMigrate = { updatedEntry ->
+                    onCloseComposer()
+                    onRequestMigrate(updatedEntry)
+                },
+                onSchedule = { updatedEntry ->
+                    onCloseComposer()
+                    onRequestSchedule(updatedEntry)
+                },
                 onDismiss = onCloseComposer
             )
         }
@@ -1209,14 +1187,9 @@ fun HomeScreen(
             onToggleComplete = onToggleComplete,
             onToggleChecklistLine = onToggleChecklistLine,
             onLaunchApp = onLaunchLinkedApp,
-            onLinkApps = onRequestLinkApps,
-            onTogglePriority = onTogglePriority,
-            onToggleInspiration = onToggleInspiration,
             onMigrate = onRequestMigrate,
             onSchedule = onRequestSchedule,
-            onCancel = onCancelEntry,
-            onDelete = onDeleteEntry,
-            onSwipeMigrateToNextDay = onSwipeMigrateToNextDay,
+            onMigrateToNextDay = onMigrateEntryToNextDay,
             onNavigateToPlacement = onNavigateToPlacement,
             onViewHistory = onViewHistory,
             onDismiss = onDismissSearch
@@ -1872,18 +1845,13 @@ private fun PreviewHomeScreen(state: HomeUiState) {
         onRevertEntry = {},
         onToggleComplete = {},
         onToggleChecklistLine = { _, _ -> },
-        onTogglePriority = {},
-        onToggleInspiration = {},
         onCancelEntry = {},
-        onDeleteEntry = {},
         onRemoveHistoricalPlacement = {},
         onRequestMigrate = {},
         onRequestSchedule = {},
         onDismissMove = {},
         onConfirmMove = { _, _, _ -> },
-        onSwipeMigrateToNextDay = {},
         onQuickMoveToToday = {},
-        onPullFutureEntryToMonthly = {},
         onPullBucketFutureToMonthly = {},
         onOpenIncomingFutureSheet = {},
         onDismissIncomingFutureSheet = {},
@@ -1893,7 +1861,6 @@ private fun PreviewHomeScreen(state: HomeUiState) {
         onDismissMonthlyCarryOverSheet = {},
         onMigrateMonthlyCarryOverOne = {},
         onMigrateAllMonthlyCarryOver = {},
-        onRequestLinkApps = {},
         onDismissLinkApps = {},
         onConfirmLinkApps = { _, _ -> },
         onOpenCarryOverSheet = {},
