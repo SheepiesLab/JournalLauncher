@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist journal page outline (x=33..75, y=27..81, r=6) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M39,27h30c3.31,0 6,2.69 6,6v42c0,3.31 -2.69,6 -6,6H39c-3.31,0 -6,-2.69 -6,-6V33c0,-3.31 2.69,-6 6,-6z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFF" />
+
+    <!-- Monochrome task dot + line -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.5,41.6a2.4,2.4 0,1 0,0 4.8a2.4,2.4 0,1 0,0 -4.8z" />
+    <path
+        android:pathData="M48.5,44L66.5,44"
+        android:strokeWidth="3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Monochrome event circle + line -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41.5,53.6a2.4,2.4 0,1 0,0 4.8a2.4,2.4 0,1 0,0 -4.8z"
+        android:strokeWidth="1.7"
+        android:strokeColor="#FFFFFF" />
+    <path
+        android:pathData="M48.5,56L64,56"
+        android:strokeWidth="3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Monochrome note dash + line -->
+    <path
+        android:pathData="M39.1,68L43.9,68"
+        android:strokeWidth="2.4"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M48.5,68L61.5,68"
+        android:strokeWidth="3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+</vector>

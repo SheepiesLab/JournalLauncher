@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Journal Launcher</string>
+    <string name="app_functions_display_description">List, read, add, update, migrate, and open Journal Launcher entries</string>
+</resources>

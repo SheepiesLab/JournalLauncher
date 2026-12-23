@@ -1,0 +1,28 @@
+Journal Launcher
+Copyright 2026 SheepiesLab (benng@sheepieslab.com)
+
+This product includes software developed by third-party open-source projects:
+
+Apache License, Version 2.0:
+- AndroidX libraries (Core, AppCompat, Activity, Lifecycle, NavigationEvent,
+  Room, DataStore, AppFunctions, AppSearch, Window, and supporting AndroidX libraries)
+- Jetpack Compose and Material 3 / Material Icons Extended
+- Google Material Components for Android
+- Kotlin Standard Library, Kotlinx Coroutines, Kotlinx Serialization, AtomicFU,
+  and JetBrains Annotations
+- Guava and supporting Google libraries (AutoService Annotations, Error Prone
+  Annotations, J2ObjC Annotations, JSR 305)
+- Okio
+- JSpecify
+
+BSD 3-Clause License:
+- Protocol Buffers (via AndroidX DataStore External Protobuf)
+
+MIT License:
+- Checker Framework Qualifiers
+
+Data attribution (CC BY 4.0):
+- Optional weather forecasts use data from Open-Meteo (https://open-meteo.com/),
+  licensed under CC BY 4.0. Note that Open-Meteo's free public API endpoints are
+  restricted to non-commercial use; commercial distributions must use a paid
+  Open-Meteo API plan or a different weather provider.
